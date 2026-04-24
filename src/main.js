@@ -1,18 +1,50 @@
-// Entry point: wires the EventBus, FaceTracker, and DebugHUD together.
+// Entry point: wires the EventBus, FaceTracker, and the Phase 1 HUD +
+// Phase 2 onboarding ritual together.
 
 import { EventBus } from './core/EventBus.js';
+import { AppState } from './core/AppState.js';
 import { FaceTracker } from './tracking/FaceTracker.js';
 import { DebugHUD } from './hud/DebugHUD.js';
+import { RegressionTrainer } from './calibration/RegressionTrainer.js';
+import { OnboardingRitual } from './calibration/OnboardingRitual.js';
+import { CalibrationUI } from './calibration/CalibrationUI.js';
 
 const bus = new EventBus();
+const state = new AppState();
+
 const video = /** @type {HTMLVideoElement} */ (
   document.getElementById('webcam')
 );
 
-// Instantiate the HUD first so it's subscribed before any tracker:* fires.
+// Phase 1 subscribers — HUD is a pure bus consumer.
 new DebugHUD(bus);
-const tracker = new FaceTracker(bus, video);
 
+// Phase 2: construct + start onboarding BEFORE the tracker, so subscribers
+// are in place before any tracker:frame fires.
+const trainer = new RegressionTrainer();
+const ritual = new OnboardingRitual(bus, trainer);
+const onboardingHost = /** @type {HTMLElement} */ (
+  document.getElementById('onboarding')
+);
+const onboardingUI = new CalibrationUI(bus, onboardingHost);
+ritual.start();
+onboardingUI.start();
+
+bus.on('calibration:failed', ({ reason }) => {
+  console.warn('[calibration:failed]', reason);
+});
+
+bus.on('calibration:complete', ({ model }) => {
+  state.setModel(model);
+  state.setPhase('running');
+  // CalibrationUI removes its canvas from the DOM on completion, which
+  // exposes the webcam video underneath. The trained model is now stored
+  // on AppState and will be consumed by Phase 3's Mapping layer.
+  console.log('[app] ready — calibration model installed');
+});
+
+// Tracker starts immediately; the onboarding UI waits for the first face.
+const tracker = new FaceTracker(bus, video);
 tracker.start().catch((err) => {
   console.error('[FaceTracker] start failed:', err);
   showError(err);

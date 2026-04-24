@@ -5,6 +5,7 @@ import {
   extractInterocularDistance,
   extractNose,
   extractRotation,
+  extractEyeMidpoint,
 } from './features.js';
 
 // Runtime assets. The JS library comes from npm (per spec), but the WASM
@@ -98,6 +99,7 @@ export class FaceTracker {
           this._video.videoHeight,
         ),
         rotation: extractRotation(matrix),
+        eyeMidpoint: extractEyeMidpoint(landmarks),
       };
       this._bus.emit('tracker:frame', {
         features,

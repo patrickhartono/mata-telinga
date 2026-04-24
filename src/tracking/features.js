@@ -21,6 +21,21 @@ export function extractInterocularDistance(landmarks) {
 }
 
 /**
+ * Midpoint of the two outer eye landmarks in normalized [0,1] image space
+ * (raw, not mirrored). Used by Phase 2's particle-field anchor. Added to
+ * Phase 1's feature set as a purely additive extension — existing fields
+ * (IOD, nose, rotation) retain their original semantics.
+ *
+ * @param {Array<{x:number, y:number, z:number}>} landmarks
+ * @returns {{x:number, y:number}}
+ */
+export function extractEyeMidpoint(landmarks) {
+  const a = landmarks[LEFT_EYE_OUTER];
+  const b = landmarks[RIGHT_EYE_OUTER];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+
+/**
  * Nose tip position in [0,1] image space (raw, not mirrored).
  * Video dimensions are accepted for future use (e.g. pixel-space output)
  * but not needed here: MediaPipe already returns normalized coords.
