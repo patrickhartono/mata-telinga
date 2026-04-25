@@ -8,6 +8,8 @@ import { DebugHUD } from './hud/DebugHUD.js';
 import { RegressionTrainer } from './calibration/RegressionTrainer.js';
 import { OnboardingRitual } from './calibration/OnboardingRitual.js';
 import { CalibrationUI } from './calibration/CalibrationUI.js';
+import { MappingLayer } from './mapping/MappingLayer.js';
+import { Scene } from './visual/Scene.js';
 
 const bus = new EventBus();
 const state = new AppState();
@@ -30,6 +32,25 @@ const onboardingUI = new CalibrationUI(bus, onboardingHost);
 ritual.start();
 onboardingUI.start();
 
+// Phase 3: bridges calibration model + tracker frames → smoothed
+// position:update events for downstream consumers (Phase 4 visual).
+const mapping = new MappingLayer(bus);
+mapping.start();
+
+// --- DEBUG: verify position:update pipeline end-to-end. Throttle to
+// ~1/sec; remove once Phase 3 is confirmed working in the browser. ---
+let positionLogCount = 0;
+bus.on('position:update', ({ x, y, z, raw }) => {
+  positionLogCount++;
+  if (positionLogCount % 30 === 0) {
+    console.log(
+      `[position] x=${x.toFixed(3)} y=${y.toFixed(3)} z=${z.toFixed(3)} ` +
+      `raw=(${raw.x.toFixed(3)}, ${raw.y.toFixed(3)}, ${raw.z.toFixed(3)})`,
+    );
+  }
+});
+// --- END DEBUG ---
+
 bus.on('calibration:failed', ({ reason }) => {
   console.warn('[calibration:failed]', reason);
 });
@@ -37,10 +58,15 @@ bus.on('calibration:failed', ({ reason }) => {
 bus.on('calibration:complete', ({ model }) => {
   state.setModel(model);
   state.setPhase('running');
-  // CalibrationUI removes its canvas from the DOM on completion, which
-  // exposes the webcam video underneath. The trained model is now stored
-  // on AppState and will be consumed by Phase 3's Mapping layer.
   console.log('[app] ready — calibration model installed');
+
+  // Phase 4: construct + start the visual scene. It mounts a full-viewport
+  // canvas above the webcam video (the video continues streaming frames
+  // underneath so MediaPipe keeps working — hiding it broke tracking in
+  // Phase 2). The scene's rAF loop is independent of the tracker's and
+  // logs `[fps] NN.N` once per second from inside its own loop.
+  const scene = new Scene(bus);
+  scene.start();
 });
 
 // Tracker starts immediately; the onboarding UI waits for the first face.
